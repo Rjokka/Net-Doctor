@@ -24,8 +24,8 @@ func TestProbeHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("probeHTTP() error = %v", err)
 	}
-	if rtt <= 0 {
-		t.Errorf("rtt = %s, want > 0", rtt)
+	if rtt < 0 {
+		t.Errorf("rtt = %s, want >= 0", rtt)
 	}
 }
 
@@ -77,8 +77,8 @@ func TestProbeHTTPDoesNotBlockOnStalledBody(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
 		t.Errorf("响应体停滞不应阻塞探测，耗时 %s", elapsed)
 	}
-	if rtt <= 0 {
-		t.Errorf("rtt = %s, want > 0", rtt)
+	if rtt < 0 {
+		t.Errorf("rtt = %s, want >= 0", rtt)
 	}
 }
 
@@ -118,8 +118,9 @@ func TestProbeTCPSuccessAndRefused(t *testing.T) {
 	if err != nil {
 		t.Fatalf("连接监听端口应成功: %v", err)
 	}
-	if rtt <= 0 {
-		t.Errorf("rtt = %s, want > 0", rtt)
+	// Windows 时钟粒度较粗，本地回环连接可能测得 0；允许非负值。
+	if rtt < 0 {
+		t.Errorf("rtt = %s, want >= 0", rtt)
 	}
 
 	// 关闭监听后端口会返回 RST（connection refused），同样代表主机可达，应计为成功。
@@ -134,8 +135,8 @@ func TestProbeTCPSuccessAndRefused(t *testing.T) {
 	if err != nil {
 		t.Fatalf("连接被拒绝应视为可达: %v", err)
 	}
-	if rtt <= 0 {
-		t.Errorf("rtt = %s, want > 0", rtt)
+	if rtt < 0 {
+		t.Errorf("rtt = %s, want >= 0", rtt)
 	}
 }
 
@@ -428,8 +429,8 @@ func TestMeasureLatencyCancellation(t *testing.T) {
 func TestProbeICMPGraceful(t *testing.T) {
 	rtt, err := probeICMP(context.Background(), "127.0.0.1", 200*time.Millisecond)
 	if err == nil {
-		if rtt <= 0 {
-			t.Errorf("ICMP 成功时 rtt = %s, want > 0", rtt)
+		if rtt < 0 {
+			t.Errorf("ICMP 成功时 rtt = %s, want >= 0", rtt)
 		}
 		return
 	}
