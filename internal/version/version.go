@@ -8,7 +8,7 @@ import (
 
 var (
 	// Version 是语义化版本号。
-	Version = "0.1.0-dev"
+	Version = "0.1.0"
 	// Commit 是构建对应的 git 提交（短哈希）。
 	Commit = "none"
 	// Date 是构建时间。

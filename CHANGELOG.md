@@ -2,7 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格，版本号遵循语义化版本。
 
-## [Unreleased]
+## [0.1.0] - 2026-12-23
+
+首个正式版本，包含 M1–M5 全部功能：测速引擎、系统诊断、瓶颈推断、报告与历史、本地 Web 界面、CI 与跨平台发布。
+
+### Added（M5）
+
+- CI 工作流完善：`lint`（gofmt + go vet）、`frontend`（npm ci + npm run build）、`test`（Ubuntu/Windows/macOS 三平台 `go vet` / `go test` / `go build`，Linux 额外执行 `go test -race`）、`build`（windows/amd64、darwin/arm64、darwin/amd64、linux/amd64 无 CGO 构建并上传产物）。
+- 新增 Release 工作流：推送 `v*` tag 自动构建前端与四平台二进制，生成 `SHA256SUMS` 并创建 GitHub Release 附加全部资产。
+- 文档完善：README 增加真实 Web 首页/结果页截图、安装、快速开始、命令说明、FAQ、隐私说明与“只诊断、不自动修复”免责声明；新增 `docs/api.md`、`docs/platforms.md`；更新 `docs/architecture.md`、`docs/privacy.md`。
+- 新增真实脱敏示例报告 `docs/examples/sample-report.md` 与已知局限说明。
+- 版本号更新为 `0.1.0`。
 
 ### Added（M1）
 
@@ -51,3 +61,5 @@
 - 下载/上传阶段超时且无数据时返回明确的超时错误，不再误报为空响应/未接收数据。
 - 仅配置 `upload_url` 的节点改用 TCP 建连健康检查；缺少 `latency_url` 时复用 `download_url` 推导公共节点延迟目标。
 - HTTP 延迟探测不再阻塞读取响应体，避免响应体停滞时把探测拖到超时。
+
+
