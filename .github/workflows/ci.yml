@@ -46,6 +46,9 @@ jobs:
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    env:
+      # 与发布构建一致：纯 Go 无 CGO；macOS 26 + Go 1.22 的 cgo 测试二进制会因缺少 LC_UUID 无法启动
+      CGO_ENABLED: '0'
     strategy:
       fail-fast: false
       matrix:
@@ -60,6 +63,8 @@ jobs:
       - run: go test ./...
       - name: Race detector (Linux)
         if: runner.os == 'Linux'
+        env:
+          CGO_ENABLED: '1'
         run: go test -race ./...
       - run: go build ./...
       - run: go build ./cmd/net-doctor
