@@ -12,9 +12,8 @@ coverage.*
 /net-doctor.yml
 /reports/
 
-# 前端（M4）
+# 前端（M4）：node_modules 忽略；dist 需要提交以供 go:embed 构建
 /web/node_modules/
-/web/dist/
 
 # 编辑器与系统文件
 .idea/

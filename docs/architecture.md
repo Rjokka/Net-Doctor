@@ -50,9 +50,26 @@ speed.Runner
 - 若下载/上传阶段失败，依次尝试后续节点；每次切换记录 `node_fallbacks`（from/to/reason）并追加警告。
 - 所有节点均不可达时返回明确错误，不产生占位结果。
 
+## M2–M4 扩展
+
+| 包 | 职责 |
+| --- | --- |
+| `internal/diagnose` | 本机连接/Wi-Fi/100M/虚拟网卡、DNS 并发对比、代理/VPN 只读检测、连接数、路由/traceroute、Bufferbloat、可选公网信息 |
+| `internal/server` | 自建测速节点（`/latency`、`/download`、`/upload`、`/healthz`） |
+| `internal/infer` | 11 类瓶颈推断规则（纯函数，输入诊断 + 测速结果，输出带证据/置信度/风险建议的结论） |
+| `internal/report` | 评分、MAC/公网 IP 脱敏、JSON/Markdown/HTML 导出 |
+| `internal/store` | 本地 JSON 历史存储（原子写入）与两次报告对比 |
+| `internal/check` | 一键体检编排：诊断 → 测速 → Bufferbloat → 推断 → 报告，统一进度事件 |
+| `internal/web` | 本地 Web API、SSE 任务进度/取消、设置、历史/对比/导出、嵌入前端资源 |
+| `web/` | Vue 3 + TypeScript + Vite + ECharts 前端（首页/结果/历史/设置），`dist` 通过 `go:embed` 打包 |
+
+### Web 任务与 SSE
+
+- `POST /api/check` 创建后台任务并立即返回 `job id`；任务进度通过 `GET /api/check/{id}/events` 以 `text/event-stream` 推送（事件 `progress` / `done` / `error`）。
+- `POST /api/check/{id}/cancel` 取消任务；`check.Run` 返回已测得的部分报告并标记 `cancelled`。
+- 报告原始数据保存在本地历史（默认 `~/.config/net-doctor/history`）；API 与导出默认按设置脱敏，`show_sensitive=1` 或设置页开关可显示原始信息。
+- 设置页修改的节点、上传开关、敏感信息开关保存在本地 `web-settings.json`，仅影响 NetDoctor 自身行为。
+
 ## 后续里程碑
 
-- M2：扩展 `sysinfo`，新增 DNS/代理/连接数/路由/Bufferbloat 与自建测速服务端。
-- M3：推断规则引擎、报告导出、历史存储。
-- M4：本地 Web 服务、Vue 3 前端、SSE 进度。
-- M5：CI 矩阵、发布流程与完整文档。
+- M5：GitHub Actions 完善、发布流程、文档完善与 v0.1.0 tag。

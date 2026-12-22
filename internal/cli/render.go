@@ -5,6 +5,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/Rjokka/Net-Doctor/internal/diagnose"
+	"github.com/Rjokka/Net-Doctor/internal/report"
 	"github.com/Rjokka/Net-Doctor/internal/speed"
 	"github.com/Rjokka/Net-Doctor/internal/version"
 )
@@ -57,6 +59,20 @@ func phaseLabel(phase string) string {
 		return "上传"
 	case "done":
 		return "完成"
+	case "connectivity":
+		return "连通性"
+	case "dns":
+		return "DNS"
+	case "connections":
+		return "连接数"
+	case "route":
+		return "路由"
+	case "bufferbloat":
+		return "Bufferbloat"
+	case "infer":
+		return "推断"
+	case "check":
+		return "体检"
 	default:
 		if phase == "" {
 			return "信息"
@@ -114,6 +130,189 @@ func renderSpeed(w io.Writer, res *speed.Result, color bool) {
 	if res.Cancelled {
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, p.yellow("测速被取消，以上为取消前的部分结果。"))
+	}
+}
+
+// renderCheck 渲染人类可读的体检报告摘要。
+func renderCheck(w io.Writer, r *report.Report, color bool) {
+	p := palette{enabled: color}
+	fmt.Fprintf(w, "%s | 体检时间 %s | 耗时 %.1fs | 报告 ID %s\n",
+		p.bold("NetDoctor 体检"), r.StartedAt.Local().Format("2006-01-02 15:04:05 MST"), float64(r.DurationMs)/1000, r.ID)
+	if r.Masked {
+		fmt.Fprintln(w, p.dim("提示: 只读诊断，不会修改任何系统网络设置；MAC 与公网 IP 默认脱敏（--show-sensitive 可显示）。"))
+	} else {
+		fmt.Fprintln(w, p.dim("提示: 只读诊断，不会修改任何系统网络设置；当前显示未脱敏信息。"))
+	}
+	if r.Cancelled {
+		fmt.Fprintln(w, p.yellow("注意: 体检被取消，以下为取消前的部分结果。"))
+	}
+
+	scorePaint := p.green
+	if r.Summary.Score < 75 {
+		scorePaint = p.yellow
+	}
+	if r.Summary.Score < 60 {
+		scorePaint = p.red
+	}
+	fmt.Fprintf(w, "\n总分: %s — %s\n", scorePaint(fmt.Sprintf("%d/100（%s）", r.Summary.Score, r.Summary.Grade)), r.Summary.Headline)
+	fmt.Fprintf(w, "分项: 连通性 %d | DNS %d | 延迟 %d | 下载 %d | 上传 %d | Bufferbloat %d\n",
+		r.Summary.SubScores.Connectivity, r.Summary.SubScores.DNS, r.Summary.SubScores.Latency,
+		r.Summary.SubScores.Download, r.Summary.SubScores.Upload, r.Summary.SubScores.Bufferbloat)
+
+	if r.Speed != nil {
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, p.cyan("── 测速摘要 ──"))
+		if dl := r.Speed.Download; dl != nil {
+			line := fmt.Sprintf("  下载（多连接 %d）: 平均 %.2f Mbps，峰值 %.2f Mbps", dl.Multi.Connections, dl.Multi.Mbps, dl.Multi.PeakMbps)
+			if dl.Single != nil {
+				line += fmt.Sprintf("；单连接 %.2f Mbps", dl.Single.Mbps)
+			}
+			fmt.Fprintln(w, line)
+		}
+		if up := r.Speed.Upload; up != nil {
+			fmt.Fprintf(w, "  上传（%d 连接）: 平均 %.2f Mbps，峰值 %.2f Mbps\n", up.Connections, up.Mbps, up.PeakMbps)
+		}
+		if r.Speed.Latency != nil {
+			for _, t := range r.Speed.Latency.Targets {
+				if t.Received > 0 {
+					fmt.Fprintf(w, "  %s: 平均 %.2f ms，P95 %.2f ms，抖动 %.2f ms，丢包 %.1f%%\n", t.Name, t.AvgMs, t.P95Ms, t.JitterMs, t.LossPct)
+				} else if t.Sent > 0 {
+					fmt.Fprintf(w, "  %s: 不可达（%s）\n", t.Name, t.Error)
+				}
+			}
+		}
+	}
+
+	fmt.Fprintln(w)
+	fmt.Fprintf(w, "%s（%d 条）\n", p.cyan("── 推断结论 ──"), len(r.Findings))
+	if len(r.Findings) == 0 {
+		fmt.Fprintln(w, "  未发现明显瓶颈或异常。")
+	}
+	for i, f := range r.Findings {
+		paint := p.cyan
+		switch f.Severity {
+		case "critical":
+			paint = p.red
+		case "warn":
+			paint = p.yellow
+		}
+		fmt.Fprintf(w, "\n  %d. %s %s（置信度: %s）\n", i+1, paint("["+severityLabelCN(f.Severity)+"]"), f.Hypothesis, confidenceLabelCN(f.Confidence))
+		for _, ev := range f.Evidence {
+			fmt.Fprintf(w, "     证据: %s: %s\n", ev.Label, ev.Value)
+		}
+		if len(f.Suggestion.Steps) > 0 {
+			fmt.Fprintf(w, "     建议（风险: %s）:\n", riskLabelCN(f.Suggestion.Risk))
+			for _, step := range f.Suggestion.Steps {
+				fmt.Fprintf(w, "       - %s\n", step)
+			}
+		}
+		if len(f.Suggestion.Commands) > 0 {
+			for _, cmd := range f.Suggestion.Commands {
+				fmt.Fprintf(w, "       命令: %s\n", p.dim(cmd))
+			}
+		}
+	}
+	if len(r.Warnings) > 0 {
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, p.yellow("── 警告 ──"))
+		for _, warn := range r.Warnings {
+			fmt.Fprintf(w, "  ! %s\n", warn)
+		}
+	}
+	if len(r.Failures) > 0 {
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, p.red("── 失败 ──"))
+		for _, fail := range r.Failures {
+			fmt.Fprintf(w, "  ✗ %s\n", fail)
+		}
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintf(w, "%s 导出报告: net-doctor report --format html -o report.html（ID: %s）\n", p.dim("提示:"), r.ID)
+}
+
+func severityLabelCN(s string) string {
+	switch s {
+	case "critical":
+		return "严重"
+	case "warn":
+		return "警告"
+	default:
+		return "提示"
+	}
+}
+
+func confidenceLabelCN(s string) string {
+	switch s {
+	case "high":
+		return "高"
+	case "medium":
+		return "中"
+	case "low":
+		return "低"
+	default:
+		return s
+	}
+}
+
+func riskLabelCN(s string) string {
+	switch s {
+	case "low":
+		return "低"
+	case "medium":
+		return "中"
+	case "high":
+		return "高"
+	default:
+		return s
+	}
+}
+
+// renderDiagnose 渲染人类可读的诊断摘要。
+func renderDiagnose(w io.Writer, res *diagnose.Result, color bool) {
+	p := palette{enabled: color}
+	fmt.Fprintf(w, "%s | 诊断时间 %s | 耗时 %.1fs\n",
+		p.bold("NetDoctor 诊断"),
+		res.StartedAt.Local().Format("2006-01-02 15:04:05 MST"),
+		float64(res.DurationMs)/1000)
+	fmt.Fprintln(w, p.dim("提示: 本工具只做只读诊断，不会修改任何系统网络设置。"))
+
+	counts := map[string]int{}
+	for _, c := range res.Checks {
+		counts[c.Status]++
+	}
+	fmt.Fprintf(w, "检查项: 通过 %d，警告 %d，失败 %d，跳过 %d\n", counts["ok"], counts["warn"], counts["fail"], counts["skip"])
+
+	for _, c := range res.Checks {
+		icon, label, paint := checkStyle(c.Status, p)
+		fmt.Fprintf(w, "\n%s %s %s\n", paint(icon), p.bold(c.Title), paint("["+label+"]"))
+		for _, ev := range c.Evidence {
+			fmt.Fprintf(w, "  - %s\n", ev)
+		}
+		if c.Error != "" {
+			fmt.Fprintf(w, "  %s\n", p.yellow("! "+c.Error))
+		}
+	}
+	if len(res.Warnings) > 0 {
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, p.yellow("── 警告 ──"))
+		for _, warn := range res.Warnings {
+			fmt.Fprintf(w, "  %s %s\n", p.yellow("!"), warn)
+		}
+	}
+}
+
+func checkStyle(status string, p palette) (icon, label string, paint func(string) string) {
+	switch status {
+	case "ok":
+		return "✓", "通过", p.green
+	case "warn":
+		return "!", "警告", p.yellow
+	case "fail":
+		return "✗", "失败", p.red
+	case "skip":
+		return "-", "跳过", p.dim
+	default:
+		return "·", status, p.cyan
 	}
 }
 
