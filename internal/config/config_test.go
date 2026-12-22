@@ -251,6 +251,53 @@ func TestLoadAutoDiscoversLocalConfig(t *testing.T) {
 	}
 }
 
+func TestDiagnoseConfigValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		mutate  func(c *Config)
+		wantSub string
+	}{
+		{"DNS 超时为 0", func(c *Config) { c.Diagnose.DNS.Timeout = 0 }, "diagnose.dns.timeout"},
+		{"DNS 无域名", func(c *Config) {
+			c.Diagnose.DNS.Domains.Domestic = nil
+			c.Diagnose.DNS.Domains.Foreign = nil
+		}, "至少需要配置一个域名"},
+		{"DNS 解析器地址非法", func(c *Config) {
+			c.Diagnose.DNS.PublicResolvers = []ResolverConfig{{Name: "x", Address: "1.1.1.1"}}
+		}, "host:port"},
+		{"代理端口非法", func(c *Config) { c.Diagnose.Proxy.CommonPorts = []int{70000} }, "非法端口"},
+		{"连接阈值倒置", func(c *Config) {
+			c.Diagnose.Connections.WarnThreshold = 1000
+			c.Diagnose.Connections.CriticalThreshold = 500
+		}, "critical_threshold"},
+		{"traceroute 跳数过大", func(c *Config) { c.Diagnose.Route.TracerouteMaxHops = 100 }, "traceroute_max_hops"},
+		{"Bufferbloat 连接数为 0", func(c *Config) { c.Diagnose.Bufferbloat.Connections = 0 }, "bufferbloat.connections"},
+		{"Wi-Fi 阈值倒置", func(c *Config) {
+			c.Diagnose.WiFi.WeakSignalDBm = -60
+			c.Diagnose.WiFi.FairSignalDBm = -70
+		}, "weak_signal_dbm"},
+		{"公网信息 URL 非法", func(c *Config) {
+			c.Diagnose.PublicInfo.Enabled = true
+			c.Diagnose.PublicInfo.URL = "ftp://x"
+		}, "public_info.url"},
+		{"server 端口非法", func(c *Config) { c.Server.Port = 0 }, "server.port"},
+		{"web 端口非法", func(c *Config) { c.Web.Port = 70000 }, "web.port"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Default()
+			tc.mutate(cfg)
+			err := cfg.Validate()
+			if err == nil {
+				t.Fatal("期望校验失败")
+			}
+			if !strings.Contains(err.Error(), tc.wantSub) {
+				t.Errorf("错误信息 %q 应包含 %q", err.Error(), tc.wantSub)
+			}
+		})
+	}
+}
+
 func TestDurationYAML(t *testing.T) {
 	d := Duration(1500 * time.Millisecond)
 	out, err := d.MarshalYAML()

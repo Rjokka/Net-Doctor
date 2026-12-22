@@ -8,15 +8,15 @@
 
 ## 当前进度
 
-当前为 **M1：脚手架 + 配置 + 速度引擎 + CLI `speed` + 单测**。
+已完成 **M1–M4**（脚手架与测速引擎、诊断与自建测速节点、推断/报告/历史、本地 Web 界面）；M5（发布/tag）尚未进行。
 
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
 | M1 | 脚手架、YAML 配置、延迟/抖动/丢包/下载/上传引擎、`net-doctor speed`、单测 | ✅ 已完成 |
-| M2 | sysinfo、DNS、代理、连接数、路由、Bufferbloat、自建测速节点 `server` | ⏳ 计划中 |
-| M3 | 瓶颈推断引擎、报告（JSON/MD/HTML）、历史存储 | ⏳ 计划中 |
-| M4 | 本地 Web 服务、Vue 3 前端、SSE 进度、导出 | ⏳ 计划中 |
-| M5 | GitHub Actions、文档完善、v0.1.0 发布 | ⏳ 计划中 |
+| M2 | sysinfo、DNS、代理、连接数、路由、Bufferbloat、自建测速节点 `server`、`diagnose` | ✅ 已完成 |
+| M3 | 瓶颈推断引擎、报告（JSON/MD/HTML）、历史存储与对比、`check` / `report` | ✅ 已完成 |
+| M4 | 本地 Web 服务、Vue 3 + TS + Vite + ECharts 前端、SSE 进度、`serve` | ✅ 已完成 |
+| M5 | GitHub Actions 完善、文档完善、v0.1.0 发布/tag | ⏳ 计划中 |
 
 ## 环境要求
 
@@ -26,26 +26,63 @@
 ## 构建与运行
 
 ```bash
-# 构建
+# 构建前端（产物在 web/dist，会通过 go:embed 打进 Go 二进制）
+cd web && npm install && npm run build && cd ..
+
+# 构建 CLI（无 CGO）
 go build -o bin/net-doctor ./cmd/net-doctor
 
 # 查看版本
 ./bin/net-doctor version
 
-# 测速：延迟/抖动/丢包 + 下载（默认 4 并行连接 + 1 单连接对比）
+# 一键体检（诊断 + 测速 + Bufferbloat + 推断 + 评分，默认保存历史）
+./bin/net-doctor check
+./bin/net-doctor check --download --upload --duration 10s --connections 4
+./bin/net-doctor check --json
+
+# 仅诊断（本机连接、DNS、代理/VPN、连接数、路由、Bufferbloat）
+./bin/net-doctor diagnose
+./bin/net-doctor diagnose --json
+./bin/net-doctor diagnose --public-info   # 可选：查询公网出口 IP/ASN（默认关闭）
+
+# 仅测速：延迟/抖动/丢包 + 下载（默认 4 并行连接 + 1 单连接对比）
 ./bin/net-doctor speed
 
 # 测速：显式开启上传（上传默认关闭）
 ./bin/net-doctor speed --download --upload --duration 10s --connections 4
 
-# 机器可读输出
-./bin/net-doctor speed --json
+# 导出报告（默认导出最新历史；默认脱敏 MAC/公网 IP）
+./bin/net-doctor report --format html -o report.html
+./bin/net-doctor report --format json --id <报告ID>
+./bin/net-doctor report --format md --show-sensitive
 
-# 指定配置文件 / 整体超时 / 关闭颜色
-./bin/net-doctor speed --config ./net-doctor.yaml --timeout 60s --no-color
+# 启动本地 Web 界面（默认 http://127.0.0.1:7788）
+./bin/net-doctor serve
+./bin/net-doctor serve --port 7788 --no-open
+
+# 启动自建测速节点（默认端口 7789）
+./bin/net-doctor server --port 7789
 ```
 
 全局参数：`--json`、`--no-color`、`--timeout`、`--config`。
+
+### 本地 Web 界面（`net-doctor serve`）
+
+- **首页**：显著提示“只诊断、不修改系统网络设置”；「一键体检」按钮；8 个阶段（连通性 → DNS → 代理 → 延迟/丢包 → 下载 → 上传 → Bufferbloat → 推断）SSE 实时进度与取消；支持无网络/节点超时/权限不足/取消等状态提示。
+- **结果页**：总分环、分项得分、网速仪表、ECharts 速率曲线、延迟/抖动/丢包卡片、结论列表（按严重程度排序，可展开证据与建议、复制命令）、导出 JSON/Markdown/HTML。
+- **历史页**：本地历史记录、选择两条对比（分数/速率/延迟/新增与已解决结论）、查看与删除。
+- **设置页**：测试节点（增删改、主备顺序）、默认是否测上传、是否显示敏感信息（MAC/公网 IP）；设置仅保存在本机。
+
+### 自建测速节点（`net-doctor server`）
+
+启动后提供：`GET /latency`、`GET /download?bytes=N`、`POST /upload`、`GET /healthz`。
+在配置 `speed.nodes` 或 Web 设置页中添加该节点即可做局域网/自托管精确测试（默认单次下载上限 100 MiB、上传上限 256 MiB）。
+
+### 诊断与推断说明
+
+- **诊断项**：本机接口/速率/Wi-Fi 信号与协商速率/虚拟网卡/TUN、网关 RTT、系统 DNS 与公共 DNS 并发解析对比（慢/失败/不一致）、代理/VPN 只读检测（环境变量、系统代理、TUN、常见端口/进程）、TCP 连接数与 Top 进程（权限不足降级）、默认路由与简化 traceroute（命令不可用时说明）、Bufferbloat（空闲 vs 下载满载延迟增量）、可选公网信息（默认关闭）。
+- **推断规则（11 类）**：Wi-Fi 弱信号/低协商速率、有线 100M 瓶颈、DNS 慢/超时、代理/VPN、Bufferbloat、本地链路丢包、运营商方向丢包、单连接 vs 多连接、公网延迟高、连接数异常、测速失败区分“本地没网/节点不可用”。每条结论包含中文推断、严重程度、置信度、原始证据与带风险等级的可执行建议（不自动执行）。
+- **报告与历史**：总分（0–100）+ 分项得分 + 结论卡片；本地 JSON 历史存储（默认 `~/.config/net-doctor/history`，可用 `store.dir` 修改）；两次结果可对比；MAC 与公网 IP 默认脱敏，`--show-sensitive` 或设置页可手动显示。
 
 ### `speed` 参数
 
@@ -107,13 +144,19 @@ speed:
 - 仅对公共测速端点或你明确配置/授权的节点测速；不提供绕过限速、破解或攻击能力。
 - 详细说明见 [docs/privacy.md](docs/privacy.md)。
 
-## 已知局限（M1）
+## 已知局限
 
 - ICMP 需要系统权限或允许非特权 ping socket；不可用时自动降级为 TCP/HTTP 探测，并在结果中注明。
 - HTTP 延迟探测包含建连与 TLS 开销，比 ICMP RTT 偏大；网关 TCP 探测在网关不响应任何探测端口时会报告丢包并说明原因。
 - 峰值是采样间隔（默认 250ms）内的最高瞬时速率，受采样间隔影响。
 - 经代理测速时结果反映代理链路，不代表本机直连带宽。
 - 上传吞吐按传输层从请求体读取的字节计数，服务器端写入完成可能有微小偏差；上传峰值与曲线可能因内核/代理发送缓冲区出现突发，平均速率更能反映持续上传能力。
+- DNS 对比直接向公共 DNS 发送 UDP 53 查询；若网络屏蔽 53 端口会显示失败并如实说明（不伪造结果）；系统 DNS 与公共 DNS 返回不同 IP 可能由 CDN/地理调度引起，仅作参考。
+- 简化 traceroute 依赖系统 `traceroute`/`tracert` 命令，未安装或权限不足时标记为跳过并说明；ICMP 被屏蔽时可能全部显示超时，不能据此判断线路故障。
+- Wi-Fi/连接数/Top 进程等平台信息受系统权限与命令可用性影响（Windows 使用 PowerShell/netsh，macOS 使用 networksetup/scutil/lsof），不可用时会降级并说明。
+- Bufferbloat 依赖可用的延迟与下载测速节点；未测速、节点不可达或取消时会标记为跳过/未完成。
+- 评分是基于分项指标与结论惩罚的启发式分数，用于快速比较，不等同于运营商 SLA 测速。
+- 前端构建产物 `web/dist` 已提交以便直接 `go build`；修改前端后需重新 `cd web && npm run build`。
 
 ## 项目结构
 
@@ -121,11 +164,19 @@ speed:
 net-doctor/
 ├── cmd/net-doctor/        # CLI 入口
 ├── internal/
+│   ├── check/             # 一键体检编排（诊断 + 测速 + Bufferbloat + 推断 + 报告）
 │   ├── cli/               # 命令解析与输出
 │   ├── config/            # YAML 配置与默认值
+│   ├── diagnose/          # 诊断：本机、DNS、代理、连接数、路由、Bufferbloat
+│   ├── infer/             # 瓶颈推断规则引擎（11 类规则）
+│   ├── report/            # 评分、脱敏、JSON/Markdown/HTML 导出
+│   ├── server/            # 自建测速节点
 │   ├── speed/             # 测速引擎（延迟/抖动/丢包/下载/上传/节点回退）
+│   ├── store/             # 本地历史报告与对比
 │   ├── sysinfo/           # 平台相关系统信息（按 _linux/_darwin/_windows 拆分）
-│   └── version/           # 版本信息（ldflags 可覆盖）
+│   ├── version/           # 版本信息（ldflags 可覆盖）
+│   └── web/               # 本地 Web API + SSE + 静态资源服务
+├── web/                   # Vue3 + TS + Vite + ECharts 前端（dist 通过 go:embed 打包）
 ├── docs/                  # 架构、隐私等文档
 ├── .github/workflows/     # CI
 ├── README.md LICENSE CONTRIBUTING.md SECURITY.md CHANGELOG.md

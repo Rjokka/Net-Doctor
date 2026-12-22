@@ -43,6 +43,24 @@ func defaultProbers(client *http.Client, userAgent string) *proberFuncs {
 	}
 }
 
+// ProbeGateway 测量默认网关延迟（ICMP 优先，不可用时回退 TCP），供诊断模块复用。
+func ProbeGateway(ctx context.Context, timeout time.Duration, count int) LatencyTarget {
+	if timeout <= 0 {
+		timeout = 3 * time.Second
+	}
+	if count <= 0 {
+		count = 3
+	}
+	opts := LatencyOptions{
+		Count:                  count,
+		Interval:               200 * time.Millisecond,
+		Timeout:                timeout,
+		MaxConsecutiveFailures: 3,
+		IncludeGateway:         true,
+	}
+	return measureGateway(ctx, opts, defaultProbers(nil, "NetDoctor"))
+}
+
 // measureLatency 依次测量网关、公共节点与自定义目标。
 func measureLatency(ctx context.Context, opts LatencyOptions, publicURL, nodeName string, probers *proberFuncs, emit func(ProgressEvent)) *LatencyResult {
 	result := &LatencyResult{

@@ -17,6 +17,33 @@
 - CLI：`net-doctor speed`、`net-doctor version`，全局 `--json`、`--no-color`、`--timeout`、`--config`，支持 Ctrl-C 取消。
 - 单元测试与 `httptest` 集成测试，覆盖统计计算、采样计量、延迟探测、下载/上传、节点回退与 CLI 输出。
 
+### Added（M2）
+
+- 扩展 `internal/sysinfo`：网卡类型/速率、Wi-Fi 信号与协商速率、虚拟网卡/TUN、系统 DNS、系统代理（环境变量 + 平台设置，凭据脱敏）、TCP 连接数与 Top 进程（权限不足降级）、简化 traceroute（命令不可用时降级说明）。
+- 新增 `internal/diagnose`：本机连接与网关 RTT、Wi-Fi/100M/虚拟网卡检查、系统 DNS 与公共 DNS 并发对比（慢/失败/不一致）、代理/VPN 只读检测（环境变量、系统代理、TUN、常见端口与进程）、TCP 连接数、路由/Traceroute、Bufferbloat（空闲 vs 下载满载延迟增量）、可选公网信息（默认关闭）。
+- 新增 `internal/server` 与 `net-doctor server --port 7789`：自建延迟/下载/上传测速节点。
+- 新增 `net-doctor diagnose` 命令与配置项（`diagnose.*`、`server.*`、`web.*`、`check.*`）。
+
+### Added（M3）
+
+- 新增 `internal/infer` 规则引擎：覆盖 Wi-Fi 弱信号/低协商速率、有线 100M 瓶颈、DNS 慢/超时、代理/VPN、Bufferbloat、本地链路丢包、运营商方向丢包、单连接 vs 多连接、公网延迟高、连接数异常、测速失败区分本地断网/节点不可用等规则；每条规则含中文推断、严重程度、置信度、原始证据与带风险等级的可执行建议，并有独立单测。
+- 新增 `internal/report`：总分（0–100）+ 分项得分、结论卡片、JSON/Markdown/HTML 导出；MAC 与公网 IP 默认脱敏，`--show-sensitive` 可手动显示；HTML 自包含、无外部依赖。
+- 新增 `internal/store`：本地 JSON 历史报告存储（原子写入、损坏文件跳过）与两次结果对比（总分/分项/下载/上传/延迟/新增与已解决结论）。
+- 新增 `internal/check` 一键体检编排：连通性 → DNS → 代理 → 延迟/丢包 → 下载 → 上传 → Bufferbloat → 推断。
+- CLI 新增 `net-doctor check`（默认保存历史）与 `net-doctor report --format json|md|html -o <file>`。
+
+### Added（M4）
+
+- 新增 `internal/web` 本地 Web 服务：设置读写、一键体检任务、SSE 实时进度、取消、历史列表/详情/删除、两次结果对比、JSON/Markdown/HTML 报告下载、嵌入前端静态资源与 SPA 回退。
+- 新增 `net-doctor serve --port 7788`（默认仅监听 127.0.0.1，尽力自动打开浏览器，`--no-open` 可关闭）。
+- 新增 `web/` 前端（Vue 3 + TypeScript + Vite + ECharts）：
+  - 首页：只读提示、一键体检、8 阶段 SSE 进度、取消、实时日志、错误/取消状态；
+  - 结果页：总分环、分项得分、ECharts 网速仪表与速率曲线、延迟/抖动/丢包卡片、可展开结论与可复制命令、报告导出；
+  - 历史页：本地历史列表、选择两次对比（分数/速率/延迟/结论增删）、查看/删除；
+  - 设置页：测试节点增删改、默认上传测速开关、敏感信息显示开关；
+  - 构建产物 `web/dist` 通过 `go:embed` 嵌入 Go 二进制。
+- CI 增加前端 `npm ci && npm run build` 步骤。
+
 ### Fixed（M1 代码审查修复）
 
 - 修正 `.gitignore` 忽略规则（仅忽略仓库根目录二进制），提交 `cmd/net-doctor/main.go` 入口；CI 增加显式入口构建步骤。

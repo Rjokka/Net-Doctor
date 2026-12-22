@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Rjokka/Net-Doctor/internal/report"
 	"github.com/Rjokka/Net-Doctor/internal/speed"
 	"github.com/Rjokka/Net-Doctor/internal/version"
 )
@@ -176,6 +177,32 @@ func TestRootHelpWithGlobalFlags(t *testing.T) {
 	}
 }
 
+func TestDiagnoseAndServerHelp(t *testing.T) {
+	code, out, _ := runCLI("diagnose", "--help")
+	if code != ExitOK || !strings.Contains(out, "只读诊断") || !strings.Contains(out, "--public-info") {
+		t.Errorf("diagnose 帮助异常: code=%d out=%q", code, out)
+	}
+	code, out, _ = runCLI("server", "--help")
+	if code != ExitOK || !strings.Contains(out, "7789") || !strings.Contains(out, "/download") {
+		t.Errorf("server 帮助异常: code=%d out=%q", code, out)
+	}
+	code, _, _ = runCLI("server", "--port", "0")
+	if code != ExitError {
+		t.Errorf("非法端口应返回错误，code=%d", code)
+	}
+}
+
+func TestServeHelp(t *testing.T) {
+	code, out, _ := runCLI("serve", "--help")
+	if code != ExitOK || !strings.Contains(out, "7788") || !strings.Contains(out, "SSE") {
+		t.Errorf("serve 帮助异常: code=%d out=%q", code, out)
+	}
+	code, _, _ = runCLI("serve", "--port", "0")
+	if code != ExitError {
+		t.Errorf("非法端口应返回错误，code=%d", code)
+	}
+}
+
 func TestSpeedHelp(t *testing.T) {
 	code, out, _ := runCLI("speed", "--help")
 	if code != ExitOK {
@@ -314,6 +341,148 @@ func TestSpeedAllNodesUnreachable(t *testing.T) {
 	}
 	if !strings.Contains(errOut, "错误:") {
 		t.Errorf("stderr 应输出错误: %q", errOut)
+	}
+}
+
+func writeCheckConfig(t *testing.T, nodeURL, storeDir string) string {
+	t.Helper()
+	content := fmt.Sprintf(`
+speed:
+  duration: 150ms
+  warmup: 50ms
+  connections: 1
+  single_connection_compare: false
+  upload_enabled: false
+  use_env_proxy: false
+  chunk_size: 65536
+  upload_chunk_size: 65536
+  sample_interval: 50ms
+  node_select_timeout: 2s
+  latency:
+    count: 1
+    interval: 1ms
+    timeout: 200ms
+    max_consecutive_failures: 1
+    include_gateway: false
+  nodes:
+    - name: local-test
+      latency_url: %q
+      download_url: %q
+      upload_url: %q
+diagnose:
+  dns:
+    timeout: 150ms
+    slow_threshold: 50ms
+    domains:
+      domestic: [example.com]
+      foreign: []
+    public_resolvers:
+      - name: local-test-dns
+        address: 127.0.0.1:1
+        region: domestic
+  proxy:
+    common_ports: []
+    port_probe_timeout: 10ms
+    detect_processes: false
+  connections:
+    warn_threshold: 500
+    critical_threshold: 1500
+    top_n: 3
+  route:
+    traceroute_max_hops: 1
+    traceroute_timeout: 200ms
+    hop_latency_warn: 150ms
+    target: 127.0.0.1
+  bufferbloat:
+    idle_probes: 1
+    load_probes: 1
+    load_duration: 150ms
+    connections: 1
+    moderate_delta_ms: 30
+    severe_delta_ms: 100
+store:
+  dir: %q
+check:
+  save_history: true
+`, nodeURL+"/lat", nodeURL+"/down?bytes={bytes}", nodeURL+"/up", storeDir)
+	path := filepath.Join(t.TempDir(), "check-config.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestCheckAndReportEndToEnd(t *testing.T) {
+	srv := newTestNode(t, false)
+	storeDir := t.TempDir()
+	cfg := writeCheckConfig(t, srv.URL, storeDir)
+
+	code, out, errOut := runCLI("check", "--config", cfg, "--json", "--duration", "150ms", "--connections", "1")
+	if code != ExitOK {
+		t.Fatalf("check exit code = %d, stderr = %s\nstdout = %s", code, errOut, out)
+	}
+	var rep report.Report
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("check JSON 解析失败: %v\n%s", err, out)
+	}
+	if rep.ID == "" || rep.Summary.Score < 0 || rep.Summary.Score > 100 {
+		t.Errorf("报告摘要异常: %+v", rep.Summary)
+	}
+	if !rep.Masked {
+		t.Error("默认输出应脱敏")
+	}
+	if rep.Speed == nil || rep.Speed.Download == nil || rep.Speed.Download.Multi.Bytes <= 0 {
+		t.Errorf("测速结果异常: %+v", rep.Speed)
+	}
+	if rep.Diagnosis == nil || rep.Diagnosis.Bufferbloat == nil {
+		t.Errorf("诊断/Bufferbloat 结果缺失: %+v", rep.Diagnosis)
+	}
+	if len(rep.Findings) == 0 {
+		t.Errorf("应至少包含推断结论（DNS 公网解析失败等）: %+v", rep.Findings)
+	}
+	entries, err := os.ReadDir(storeDir)
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("历史报告未保存: err=%v entries=%d", err, len(entries))
+	}
+
+	// report 导出 HTML 文件
+	outFile := filepath.Join(t.TempDir(), "report.html")
+	code, out, errOut = runCLI("report", "--config", cfg, "--format", "html", "-o", outFile)
+	if code != ExitOK {
+		t.Fatalf("report html exit = %d, stderr=%s stdout=%s", code, errOut, out)
+	}
+	htmlBytes, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(htmlBytes), "NetDoctor 网络体检报告") || !strings.Contains(string(htmlBytes), "只做只读诊断") {
+		t.Errorf("HTML 报告内容异常")
+	}
+
+	// report 默认 Markdown 到 stdout
+	code, out, errOut = runCLI("report", "--config", cfg, "--format", "md")
+	if code != ExitOK || !strings.Contains(out, "## 推断结论") {
+		t.Errorf("report md 异常: code=%d stderr=%s out=%s", code, errOut, out)
+	}
+
+	// --show-sensitive 应关闭脱敏标记
+	code, out, errOut = runCLI("report", "--config", cfg, "--format", "json", "--show-sensitive")
+	if code != ExitOK {
+		t.Fatalf("report json exit = %d, stderr=%s", code, errOut)
+	}
+	var unmasked report.Report
+	if err := json.Unmarshal([]byte(out), &unmasked); err != nil {
+		t.Fatal(err)
+	}
+	if unmasked.Masked {
+		t.Error("--show-sensitive 应输出未脱敏报告")
+	}
+
+	// 无历史目录应报错
+	emptyCfg := writeCheckConfig(t, srv.URL, filepath.Join(t.TempDir(), "empty-history"))
+	code, _, errOut = runCLI("report", "--config", emptyCfg, "--format", "md")
+	if code != ExitError || !strings.Contains(errOut, "没有历史") {
+		t.Errorf("无历史报告应报错: code=%d stderr=%q", code, errOut)
 	}
 }
 
