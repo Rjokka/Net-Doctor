@@ -1,0 +1,23 @@
+# 构建产物
+/bin/
+/dist/
+/net-doctor
+/net-doctor.exe
+*.test
+*.out
+coverage.*
+
+# 本地配置与报告
+/net-doctor.yaml
+/net-doctor.yml
+/reports/
+
+# 前端（M4）
+/web/node_modules/
+/web/dist/
+
+# 编辑器与系统文件
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
