@@ -9,6 +9,40 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Lint (gofmt + go vet)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
+      - name: Check gofmt
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            echo "以下文件未通过 gofmt，请运行 gofmt -w："
+            echo "$files"
+            exit 1
+          fi
+      - run: go vet ./...
+
+  frontend:
+    name: Frontend build (Vue3 + Vite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -22,18 +56,50 @@ jobs:
         with:
           go-version: '1.22.x'
           cache: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-        working-directory: web
-      - run: npm run build
-        working-directory: web
       - run: go vet ./...
       - run: go test ./...
-      - run: go test -race ./...
+      - name: Race detector (Linux)
         if: runner.os == 'Linux'
+        run: go test -race ./...
       - run: go build ./...
       - run: go build ./cmd/net-doctor
+
+  build:
+    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: windows
+            goarch: amd64
+            ext: .exe
+          - goos: darwin
+            goarch: arm64
+            ext: ''
+          - goos: darwin
+            goarch: amd64
+            ext: ''
+          - goos: linux
+            goarch: amd64
+            ext: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
+      - name: Build binary (CGO disabled)
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          mkdir -p dist
+          go build -trimpath \
+            -ldflags "-s -w -X github.com/Rjokka/Net-Doctor/internal/version.Version=0.1.0 -X github.com/Rjokka/Net-Doctor/internal/version.Commit=${GITHUB_SHA::7} -X github.com/Rjokka/Net-Doctor/internal/version.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            -o "dist/net-doctor-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}" ./cmd/net-doctor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: net-doctor-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/net-doctor-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}
