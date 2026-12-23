@@ -112,76 +112,83 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="fade-up">
-    <div class="page-head">
+  <div class="fade-up page">
+    <div class="page-head centered">
       <div>
+        <div class="eyebrow">HISTORY</div>
         <h1>历史记录</h1>
-        <p>所有报告仅保存在本机；选择两条记录可对比分数、速率与结论变化。</p>
+        <p>所有报告仅保存在本机；勾选两条记录可对比分数、速率与结论变化。</p>
       </div>
-      <div class="history-actions">
+      <div class="history-actions centered-actions">
         <button class="btn btn-ghost btn-sm" :disabled="loading" @click="load">刷新</button>
         <button class="btn btn-primary btn-sm" :disabled="!canCompare || comparing" @click="runCompare">
-          {{ comparing ? '对比中…' : '对比所选两次体检' }}
+          {{ comparing ? '对比中…' : canCompare ? '对比所选两次体检' : '请勾选两条记录' }}
         </button>
       </div>
     </div>
 
     <div class="notice-banner" role="note">
-      <span class="mark">!</span>
+      <span class="mark" aria-hidden="true">!</span>
       <div>历史报告保存在本地用户目录，无云端上传；默认查看与导出均脱敏 MAC 与公网 IP。</div>
     </div>
 
-    <div v-if="errorMsg" class="error-box" style="margin-bottom: 16px">{{ errorMsg }}</div>
-    <div v-if="compareError" class="error-box" style="margin-bottom: 16px">{{ compareError }}</div>
+    <div v-if="errorMsg" class="error-box" role="alert">
+      <b>加载或删除失败：</b>{{ errorMsg }}
+      <div class="box-hint">请确认本地服务仍在运行后点击「刷新」重试。</div>
+    </div>
+    <div v-if="compareError" class="error-box" role="alert">
+      <b>对比失败：</b>{{ compareError }}
+      <div class="box-hint">请确认两条报告仍然存在，或重新选择后再试。</div>
+    </div>
 
-    <section v-if="comparison" class="compare-panel" style="margin-bottom: 18px">
-      <div class="card-title" style="margin-bottom: 6px">
+    <section v-if="comparison" class="card compare-panel section-gap-sm">
+      <div class="card-title">
         <h2>对比结果</h2>
-        <span class="hint">{{ comparison.from_id }} → {{ comparison.to_id }}</span>
+        <span class="hint mono">{{ comparison.from_id }} → {{ comparison.to_id }}</span>
       </div>
-      <p class="muted" style="margin: 0 0 8px; font-size: 13.5px">{{ comparison.summary }}</p>
+      <p class="compare-summary">{{ comparison.summary }}</p>
       <div class="compare-grid">
         <div class="delta-card">
           <div class="label">总分变化</div>
-          <div class="val" :class="deltaClass(comparison.score_delta)">
+          <div class="val mono" :class="deltaClass(comparison.score_delta)">
             {{ comparison.score_delta > 0 ? '+' : '' }}{{ comparison.score_delta }}
           </div>
-          <div class="faint" style="font-size: 11.5px">{{ formatTime(comparison.from_time) }} → {{ formatTime(comparison.to_time) }}</div>
+          <div class="faint tiny">{{ formatTime(comparison.from_time) }} → {{ formatTime(comparison.to_time) }}</div>
         </div>
         <div class="delta-card">
           <div class="label">下载变化</div>
-          <div class="val" :class="deltaClass(comparison.download_mbps.delta)">
+          <div class="val mono" :class="deltaClass(comparison.download_mbps.delta)">
             {{ comparison.download_mbps.delta > 0 ? '+' : '' }}{{ comparison.download_mbps.delta.toFixed(2) }} Mbps
           </div>
-          <div class="faint" style="font-size: 11.5px">{{ comparison.download_mbps.from.toFixed(2) }} → {{ comparison.download_mbps.to.toFixed(2) }}</div>
+          <div class="faint tiny">{{ comparison.download_mbps.from.toFixed(2) }} → {{ comparison.download_mbps.to.toFixed(2) }}</div>
         </div>
         <div class="delta-card">
           <div class="label">上传变化</div>
-          <div class="val" :class="deltaClass(comparison.upload_mbps.delta)">
+          <div class="val mono" :class="deltaClass(comparison.upload_mbps.delta)">
             {{ comparison.upload_mbps.delta > 0 ? '+' : '' }}{{ comparison.upload_mbps.delta.toFixed(2) }} Mbps
           </div>
-          <div class="faint" style="font-size: 11.5px">{{ comparison.upload_mbps.from.toFixed(2) }} → {{ comparison.upload_mbps.to.toFixed(2) }}</div>
+          <div class="faint tiny">{{ comparison.upload_mbps.from.toFixed(2) }} → {{ comparison.upload_mbps.to.toFixed(2) }}</div>
         </div>
         <div class="delta-card">
           <div class="label">公网延迟变化</div>
-          <div class="val" :class="deltaClass(comparison.public_latency_ms.delta, true)">
+          <div class="val mono" :class="deltaClass(comparison.public_latency_ms.delta, true)">
             {{ comparison.public_latency_ms.delta > 0 ? '+' : '' }}{{ comparison.public_latency_ms.delta.toFixed(2) }} ms
           </div>
-          <div class="faint" style="font-size: 11.5px">{{ comparison.public_latency_ms.from.toFixed(2) }} → {{ comparison.public_latency_ms.to.toFixed(2) }}</div>
+          <div class="faint tiny">{{ comparison.public_latency_ms.from.toFixed(2) }} → {{ comparison.public_latency_ms.to.toFixed(2) }}</div>
         </div>
       </div>
-      <div class="grid-2">
-        <div>
-          <div style="font-size: 13px; font-weight: 700; margin-bottom: 6px">新增结论（{{ comparison.new_findings.length }}）</div>
-          <div v-if="comparison.new_findings.length === 0" class="muted" style="font-size: 13px">无</div>
-          <div v-for="r in comparison.new_findings" :key="r" style="margin-bottom: 4px">
+      <div class="grid-2 compare-lists">
+        <div class="compare-list-card">
+          <div class="detail-subtitle">新增结论（{{ comparison.new_findings.length }}）</div>
+          <div v-if="comparison.new_findings.length === 0" class="muted small">无</div>
+          <div v-for="r in comparison.new_findings" :key="r" class="chip-line">
             <span class="chip chip-critical">{{ ruleLabel(r) }}</span>
           </div>
         </div>
-        <div>
-          <div style="font-size: 13px; font-weight: 700; margin-bottom: 6px">已解决结论（{{ comparison.resolved_findings.length }}）</div>
-          <div v-if="comparison.resolved_findings.length === 0" class="muted" style="font-size: 13px">无</div>
-          <div v-for="r in comparison.resolved_findings" :key="r" style="margin-bottom: 4px">
+        <div class="compare-list-card">
+          <div class="detail-subtitle">已解决结论（{{ comparison.resolved_findings.length }}）</div>
+          <div v-if="comparison.resolved_findings.length === 0" class="muted small">无</div>
+          <div v-for="r in comparison.resolved_findings" :key="r" class="chip-line">
             <span class="chip chip-ok">{{ ruleLabel(r) }}</span>
           </div>
         </div>
@@ -189,17 +196,22 @@ onMounted(load)
     </section>
 
     <section class="card">
-      <div v-if="loading" class="empty-state">正在加载历史 …</div>
+      <div v-if="loading" class="empty-state">
+        <h2>正在加载历史 …</h2>
+        <p>正在读取本机保存的体检报告。</p>
+      </div>
       <div v-else-if="items.length === 0" class="empty-state">
         <h2>还没有历史报告</h2>
-        <p>去首页点击「一键体检」，完成后报告会自动保存在这里。</p>
-        <RouterLink to="/" class="btn btn-primary" style="margin-top: 10px">去首页体检</RouterLink>
+        <p>去首页点击「开始一键体检」，完成后报告会自动保存在这里。</p>
+        <div class="empty-actions">
+          <RouterLink to="/" class="btn btn-primary">去首页体检</RouterLink>
+        </div>
       </div>
       <div v-else class="table-wrap">
-        <table class="data-table">
+        <table class="data-table responsive-table history-table">
           <thead>
             <tr>
-              <th style="width: 42px">对比</th>
+              <th style="width: 64px">对比</th>
               <th>体检时间</th>
               <th>总分</th>
               <th>下载</th>
@@ -210,8 +222,13 @@ onMounted(load)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="it in items" :key="it.id" :style="selected.includes(it.id) ? 'background: rgba(12,110,107,.06)' : ''">
-              <td>
+            <tr
+              v-for="(it, idx) in items"
+              :key="it.id"
+              :style="{ '--i': idx }"
+              :class="{ 'row-selected': selected.includes(it.id) }"
+            >
+              <td data-label="对比">
                 <input
                   type="checkbox"
                   :checked="selected.includes(it.id)"
@@ -220,25 +237,27 @@ onMounted(load)
                   @change="toggleSelect(it.id)"
                 />
               </td>
-              <td>
+              <td data-label="体检时间">
                 <b>{{ formatTime(it.started_at) }}</b>
-                <div class="faint mono" style="font-size: 11px">{{ it.id }}</div>
+                <div class="faint tiny mono">{{ it.id }}</div>
                 <span v-if="it.cancelled" class="chip chip-warn" style="margin-top: 4px">已取消</span>
               </td>
-              <td>
-                <b class="mono" :style="{ color: scoreColor(it.score), fontSize: '18px' }">{{ it.score }}</b>
-                <div class="faint" style="font-size: 11.5px">{{ it.grade }}</div>
+              <td data-label="总分">
+                <b class="mono score-cell" :style="{ color: scoreColor(it.score) }">{{ it.score }}</b>
+                <div class="faint tiny">{{ it.grade }}</div>
               </td>
-              <td class="mono">{{ it.download_mbps ? it.download_mbps.toFixed(2) + ' Mbps' : '—' }}</td>
-              <td class="mono">{{ it.upload_mbps ? it.upload_mbps.toFixed(2) + ' Mbps' : '—' }}</td>
-              <td class="mono">{{ it.public_latency_avg_ms ? it.public_latency_avg_ms.toFixed(2) + ' ms' : '—' }}</td>
-              <td>
-                <span class="chip chip-critical" v-if="it.critical">严重 {{ it.critical }}</span>
-                <span class="chip chip-warn" v-if="it.warn" style="margin-left: 4px">警告 {{ it.warn }}</span>
-                <span class="chip chip-info" v-if="it.info" style="margin-left: 4px">提示 {{ it.info }}</span>
-                <span v-if="!it.critical && !it.warn && !it.info" class="chip chip-ok">无异常</span>
+              <td data-label="下载" class="mono">{{ it.download_mbps ? it.download_mbps.toFixed(2) + ' Mbps' : '—' }}</td>
+              <td data-label="上传" class="mono">{{ it.upload_mbps ? it.upload_mbps.toFixed(2) + ' Mbps' : '—' }}</td>
+              <td data-label="公网延迟" class="mono">{{ it.public_latency_avg_ms ? it.public_latency_avg_ms.toFixed(2) + ' ms' : '—' }}</td>
+              <td data-label="结论">
+                <div class="chips-wrap">
+                  <span class="chip chip-critical" v-if="it.critical">严重 {{ it.critical }}</span>
+                  <span class="chip chip-warn" v-if="it.warn">警告 {{ it.warn }}</span>
+                  <span class="chip chip-info" v-if="it.info">提示 {{ it.info }}</span>
+                  <span v-if="!it.critical && !it.warn && !it.info" class="chip chip-ok">无异常</span>
+                </div>
               </td>
-              <td>
+              <td data-label="操作">
                 <div class="history-actions">
                   <RouterLink :to="`/result/${it.id}`" class="btn btn-ghost btn-sm">查看</RouterLink>
                   <button class="btn btn-ghost btn-sm" @click="remove(it.id)">删除</button>

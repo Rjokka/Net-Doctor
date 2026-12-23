@@ -31,7 +31,7 @@ const niceMax = computed(() => {
 function render() {
   if (!el.value) return
   if (!chart) chart = echarts.init(el.value)
-  const color = props.color || '#0c6e6b'
+  const color = props.color || '#1e5b4f'
   chart.setOption(
     {
       series: [
@@ -44,25 +44,25 @@ function render() {
           splitNumber: 4,
           radius: '96%',
           center: ['50%', '62%'],
-          progress: { show: true, width: 12, itemStyle: { color } },
-          axisLine: { lineStyle: { width: 12, color: [[1, '#ebe5d8']] } },
+          progress: { show: true, width: 10, itemStyle: { color } },
+          axisLine: { lineStyle: { width: 10, color: [[1, '#e8e2d4']] } },
           pointer: { show: false },
           axisTick: { show: false },
           splitLine: { show: false },
           axisLabel: {
-            distance: 16,
-            color: '#7b8798',
+            distance: 14,
+            color: '#7d8a84',
             fontSize: 10,
             formatter: (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`),
           },
-          title: { offsetCenter: [0, '34%'], color: '#4b5a70', fontSize: 12 },
+          title: { offsetCenter: [0, '34%'], color: '#4b5b55', fontSize: 12 },
           detail: {
             valueAnimation: true,
             offsetCenter: [0, '-2%'],
             fontSize: 26,
             fontWeight: 700,
-            color: '#101b2d',
-            fontFamily: 'IBM Plex Mono, monospace',
+            color: '#1c2b27',
+            fontFamily: 'IBM Plex Mono, SFMono-Regular, Consolas, monospace',
             formatter: (v: number) => `${v.toFixed(2)}`,
           },
           data: [{ value: Number((props.value || 0).toFixed(2)), name: `${props.label} (Mbps)` }],
