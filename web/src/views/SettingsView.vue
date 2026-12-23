@@ -136,7 +136,7 @@ onMounted(load)
         <div v-if="nodes.length === 0" class="empty-state small">
           还没有节点，请至少添加一个节点后再保存。
         </div>
-        <div v-for="(node, idx) in nodes" :key="idx" class="node-card">
+        <div v-for="(node, idx) in nodes" :key="idx" class="node-card" :style="{ '--i': idx }">
           <div class="node-head">
             <b>节点 {{ idx + 1 }} <span class="faint">（{{ idx === 0 ? '主节点' : '备选节点' }}）</span></b>
             <button class="btn btn-ghost btn-sm" :disabled="nodes.length <= 1" @click="removeNode(idx)">删除</button>

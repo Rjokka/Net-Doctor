@@ -12,6 +12,7 @@ const report = ref<Report | null>(null)
 const loading = ref(true)
 const errorMsg = ref('')
 const copiedKey = ref('')
+const openFindings = ref<Record<string, boolean>>({})
 
 const severityRank: Record<string, number> = { critical: 3, warn: 2, info: 1 }
 
@@ -124,9 +125,25 @@ async function copyCommand(text: string, key: string) {
   }
 }
 
+function findingKey(f: Finding, idx: number): string {
+  return `${f.rule_id}-${idx}`
+}
+
+function isFindingOpen(f: Finding, idx: number): boolean {
+  const key = findingKey(f, idx)
+  if (key in openFindings.value) return openFindings.value[key]
+  return f.severity === 'critical'
+}
+
+function toggleFinding(f: Finding, idx: number) {
+  const key = findingKey(f, idx)
+  openFindings.value = { ...openFindings.value, [key]: !isFindingOpen(f, idx) }
+}
+
 async function load() {
   loading.value = true
   errorMsg.value = ''
+  openFindings.value = {}
   try {
     const id = typeof route.params.id === 'string' && route.params.id ? route.params.id : ''
     report.value = id ? await getReport(id) : await getLatestReport()
@@ -222,7 +239,7 @@ watch(() => route.params.id, load)
             <div class="panel-subtitle">分项得分</div>
             <div v-for="s in subScores" :key="s.key" class="subscore-row">
               <span class="name">{{ s.name }}</span>
-              <span class="bar"><i :style="{ width: `${s.score}%` }"></i></span>
+              <span class="bar"><i :style="{ '--score': (s.score / 100).toFixed(3) }"></i></span>
               <b class="mono">{{ s.score }}</b>
             </div>
           </div>
@@ -323,25 +340,40 @@ watch(() => route.params.id, load)
             <span>规则：{{ f.rule_id }}</span>
             <span>建议风险：{{ riskLabel(f.suggestion.risk) }}</span>
           </div>
-          <details :open="f.severity === 'critical'">
-            <summary>展开证据与建议</summary>
-            <ul class="evidence-list">
-              <li v-for="(ev, i) in f.evidence" :key="i"><b>{{ ev.label }}</b>：{{ ev.value }}</li>
-            </ul>
-            <div class="detail-subtitle">建议步骤</div>
-            <ol class="steps">
-              <li v-for="(step, i) in f.suggestion.steps" :key="i">{{ step }}</li>
-            </ol>
-            <div v-if="f.suggestion.commands?.length" class="cmd-block">
-              <div class="faint tiny">可复制命令（请自行确认后执行）</div>
-              <div v-for="(cmd, i) in f.suggestion.commands" :key="i" class="cmd-row">
-                <code>{{ cmd }}</code>
-                <button class="copy-btn" @click="copyCommand(cmd, `${idx}-${i}`)">
-                  {{ copiedKey === `${idx}-${i}` ? '已复制' : '复制' }}
-                </button>
+          <button
+            type="button"
+            class="finding-toggle"
+            :aria-expanded="isFindingOpen(f, idx)"
+            @click="toggleFinding(f, idx)"
+          >
+            <span>{{ isFindingOpen(f, idx) ? '收起证据与建议' : '展开证据与建议' }}</span>
+            <span class="chev" :class="{ open: isFindingOpen(f, idx) }" aria-hidden="true"></span>
+          </button>
+          <Transition name="expand">
+            <div v-if="isFindingOpen(f, idx)" class="finding-body">
+              <ul class="evidence-list">
+                <li v-for="(ev, i) in f.evidence" :key="i"><b>{{ ev.label }}</b>：{{ ev.value }}</li>
+              </ul>
+              <div class="detail-subtitle">建议步骤</div>
+              <ol class="steps">
+                <li v-for="(step, i) in f.suggestion.steps" :key="i">{{ step }}</li>
+              </ol>
+              <div v-if="f.suggestion.commands?.length" class="cmd-block">
+                <div class="faint tiny">可复制命令（请自行确认后执行）</div>
+                <div v-for="(cmd, i) in f.suggestion.commands" :key="i" class="cmd-row">
+                  <code>{{ cmd }}</code>
+                  <button
+                    class="copy-btn"
+                    :class="{ copied: copiedKey === `${idx}-${i}` }"
+                    :aria-live="copiedKey === `${idx}-${i}` ? 'polite' : undefined"
+                    @click="copyCommand(cmd, `${idx}-${i}`)"
+                  >
+                    {{ copiedKey === `${idx}-${i}` ? '已复制' : '复制' }}
+                  </button>
+                </div>
               </div>
             </div>
-          </details>
+          </Transition>
         </div>
       </section>
 

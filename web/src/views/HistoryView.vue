@@ -222,7 +222,12 @@ onMounted(load)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="it in items" :key="it.id" :class="{ 'row-selected': selected.includes(it.id) }">
+            <tr
+              v-for="(it, idx) in items"
+              :key="it.id"
+              :style="{ '--i': idx }"
+              :class="{ 'row-selected': selected.includes(it.id) }"
+            >
               <td data-label="对比">
                 <input
                   type="checkbox"

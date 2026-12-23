@@ -389,7 +389,11 @@ summary:focus-visible {
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: transform 0.12s, background 0.12s, color 0.12s, border-color 0.12s;
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease-out,
+    color 160ms ease-out,
+    border-color 160ms ease-out;
   background: var(--card);
   color: var(--ink);
   text-align: center;
@@ -397,6 +401,10 @@ summary:focus-visible {
 
 .btn:hover:not(:disabled) {
   transform: translateY(-1px);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .btn:disabled {
@@ -707,7 +715,40 @@ summary:focus-visible {
   border-radius: 3px;
   background: var(--paper);
   text-align: center;
-  transition: border-color 0.15s, background 0.15s;
+  transition:
+    border-color 180ms ease-out,
+    background-color 180ms ease-out,
+    opacity 180ms ease-out,
+    transform 180ms ease-out;
+  animation: reveal-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stage-list .stage-item:nth-child(2) {
+  animation-delay: 20ms;
+}
+
+.stage-list .stage-item:nth-child(3) {
+  animation-delay: 40ms;
+}
+
+.stage-list .stage-item:nth-child(4) {
+  animation-delay: 60ms;
+}
+
+.stage-list .stage-item:nth-child(5) {
+  animation-delay: 80ms;
+}
+
+.stage-list .stage-item:nth-child(6) {
+  animation-delay: 100ms;
+}
+
+.stage-list .stage-item:nth-child(7) {
+  animation-delay: 120ms;
+}
+
+.stage-list .stage-item:nth-child(8) {
+  animation-delay: 140ms;
 }
 
 .stage-index {
@@ -735,11 +776,16 @@ summary:focus-visible {
   border: 1px solid var(--line);
   color: var(--ink-soft);
   background: var(--card);
+  transition:
+    background-color 160ms ease-out,
+    color 160ms ease-out,
+    border-color 160ms ease-out;
 }
 
 .stage-item.running {
   border-color: var(--pine);
   background: var(--ok-soft);
+  transform: translateY(-1px);
 }
 
 .stage-item.running .stage-status {
@@ -791,6 +837,7 @@ summary:focus-visible {
   color: var(--ink-soft);
   text-align: center;
   overflow-wrap: anywhere;
+  animation: log-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .log-line:last-child {
@@ -1102,7 +1149,11 @@ summary:focus-visible {
 .subscore-row .bar i {
   display: block;
   height: 100%;
+  width: 100%;
   background: var(--pine);
+  transform-origin: left center;
+  transform: scaleX(var(--score, 1));
+  animation: bar-grow 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .subscore-row b {
@@ -1228,28 +1279,83 @@ summary:focus-visible {
   margin-bottom: 8px;
 }
 
-.finding-card details {
+.finding-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 6px auto 0;
+  padding: 5px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: var(--card);
+  color: var(--pine);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease-out,
+    color 160ms ease-out,
+    border-color 160ms ease-out,
+    transform 140ms ease-out;
+}
+
+.finding-toggle:hover {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+.finding-toggle:active {
+  transform: translateY(1px);
+}
+
+.chev {
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-1px);
+  transition: transform 180ms ease-out;
+}
+
+.chev.open {
+  transform: rotate(-135deg) translateY(-1px);
+}
+
+.finding-body {
   margin-top: 4px;
 }
 
-.finding-card summary,
+.expand-enter-active,
+.expand-leave-active {
+  transition:
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.expand-enter-from,
+.expand-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
 .details-title {
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--pine);
+  font-size: 16px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--ink);
   text-align: center;
   list-style-position: inside;
 }
 
-.details-title {
-  font-size: 16px;
-  font-family: var(--font-display);
-  color: var(--ink);
+.card details[open] .details-title {
+  margin-bottom: 8px;
 }
 
-.finding-card details[open] summary {
-  margin-bottom: 8px;
+.card details[open] .table-wrap {
+  animation: reveal-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .evidence-list {
@@ -1317,11 +1423,26 @@ summary:focus-visible {
   padding: 3px 12px;
   font-size: 11.5px;
   cursor: pointer;
+  transition:
+    background-color 160ms ease-out,
+    color 160ms ease-out,
+    border-color 160ms ease-out,
+    transform 140ms ease-out;
 }
 
 .copy-btn:hover {
   background: var(--paper-deep);
   color: var(--ink);
+}
+
+.copy-btn:active {
+  transform: translateY(1px);
+}
+
+.copy-btn.copied {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-color: rgba(44, 110, 73, 0.4);
 }
 
 /* ---------- 表格 ---------- */
@@ -1361,6 +1482,11 @@ summary:focus-visible {
 
 .data-table tbody tr.row-selected td {
   background: var(--ok-soft);
+}
+
+.history-table tbody tr {
+  animation: row-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 30ms);
 }
 
 .data-table input[type='checkbox'] {
@@ -1445,6 +1571,27 @@ summary:focus-visible {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 14px;
+}
+
+.compare-panel .delta-card {
+  animation: reveal-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.compare-panel .delta-card:nth-child(2) {
+  animation-delay: 35ms;
+}
+
+.compare-panel .delta-card:nth-child(3) {
+  animation-delay: 70ms;
+}
+
+.compare-panel .delta-card:nth-child(4) {
+  animation-delay: 105ms;
+}
+
+.compare-panel .compare-list-card {
+  animation: reveal-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 120ms;
 }
 
 .delta-card {
@@ -1602,6 +1749,8 @@ summary:focus-visible {
   margin-bottom: 12px;
   background: var(--paper);
   text-align: center;
+  animation: reveal-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 35ms);
 }
 
 .node-head {
@@ -1674,19 +1823,116 @@ summary:focus-visible {
 
 /* ---------- 动效 ---------- */
 
-.fade-up {
-  animation: fade-up 0.32s ease both;
+/* 路由切换：out-in 避免页面堆叠；仅使用 opacity / transform */
+.page-enter-active {
+  transition:
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
 }
 
-@keyframes fade-up {
+.page-leave-active {
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.page-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+/* 首屏与卡片有序入场（仅 transform / opacity） */
+.page > * {
+  animation: reveal-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.page > *:nth-child(2) {
+  animation-delay: 24ms;
+}
+
+.page > *:nth-child(3) {
+  animation-delay: 48ms;
+}
+
+.page > *:nth-child(4) {
+  animation-delay: 72ms;
+}
+
+.page > *:nth-child(5) {
+  animation-delay: 96ms;
+}
+
+.page > *:nth-child(6) {
+  animation-delay: 120ms;
+}
+
+.page > *:nth-child(7) {
+  animation-delay: 144ms;
+}
+
+.page > *:nth-child(8) {
+  animation-delay: 168ms;
+}
+
+.page > *:nth-child(9) {
+  animation-delay: 192ms;
+}
+
+.page > *:nth-child(10) {
+  animation-delay: 216ms;
+}
+
+@keyframes reveal-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(7px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+@keyframes log-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(var(--score, 1));
+  }
+}
+
+.fade-up {
+  /* 页面切换已由 <Transition> 统一处理，保留类名避免模板改动 */
 }
 
 /* ---------- 响应式 ---------- */
@@ -1883,5 +2129,33 @@ summary:focus-visible {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .page-enter-from,
+  .page-leave-to,
+  .expand-enter-from,
+  .expand-leave-to {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .page > *,
+  .stage-list .stage-item,
+  .history-table tbody tr,
+  .node-card,
+  .log-line,
+  .compare-panel .delta-card,
+  .compare-panel .compare-list-card,
+  .subscore-row .bar i {
+    animation: none !important;
+  }
+
+  .subscore-row .bar i {
+    transform: scaleX(var(--score, 1)) !important;
+  }
+
+  .chev {
+    transition: none !important;
   }
 }

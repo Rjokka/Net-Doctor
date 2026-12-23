@@ -24,7 +24,11 @@ import { RouterLink, RouterView } from 'vue-router'
       </div>
     </header>
     <main class="container">
-      <RouterView />
+      <RouterView v-slot="{ Component, route }">
+        <Transition name="page" mode="out-in" appear>
+          <component :is="Component" :key="route.fullPath" />
+        </Transition>
+      </RouterView>
     </main>
     <footer class="footer">
       <p>NetDoctor 只做只读诊断，不会自动修改任何系统网络设置（DNS、代理、MTU、路由、注册表、防火墙等）。</p>
