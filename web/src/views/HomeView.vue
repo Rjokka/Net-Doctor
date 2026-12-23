@@ -209,10 +209,21 @@ async function cancel() {
   }
 }
 
+function setUpload(value: boolean) {
+  if (running.value) return
+  uploadEnabled.value = value
+  if (value) {
+    if (stageStates.upload === 'skipped') stageStates.upload = 'pending'
+  } else if (stageStates.upload === 'pending') {
+    stageStates.upload = 'skipped'
+  }
+}
+
 onMounted(async () => {
   try {
     settings.value = await getSettings()
     uploadEnabled.value = settings.value.upload_enabled
+    if (!uploadEnabled.value) stageStates.upload = 'skipped'
   } catch (e) {
     errorMsg.value = `无法读取设置：${e instanceof Error ? e.message : '未知错误'}`
   }
@@ -225,57 +236,81 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="fade-up">
+  <div class="fade-up page">
     <div class="notice-banner" role="note">
-      <span class="mark">!</span>
+      <span class="mark" aria-hidden="true">!</span>
       <div>
         <b>只诊断、不修改设置。</b>
         NetDoctor 是只读诊断工具，不会自动修改 DNS、代理、MTU、路由、注册表或防火墙等任何系统网络设置。所有建议与命令都需要你自行确认后手动执行；测速与诊断结果仅保存在本机，默认脱敏 MAC 与公网 IP。
       </div>
     </div>
 
-    <section class="hero">
-      <div>
-        <div class="hero-kicker">Local Network Diagnostics · Read Only</div>
-        <h1>看清你的网络，<br />再决定怎么修。</h1>
-        <p>
-          一次体检覆盖连通性、DNS、代理/VPN、延迟丢包、下载上传、Bufferbloat 与瓶颈推断。
-          全部数值来自真实测量，失败会明确说明原因，不用模拟数据占位。
-        </p>
-        <div class="hero-actions">
-          <button class="btn btn-primary btn-big" :disabled="running" @click="start">
-            {{ running ? '体检进行中…' : '一键体检' }}
+    <section class="hero-panel">
+      <div class="hero-kicker">本地网络体检 · 只读 · 不造假数据</div>
+      <h1 class="hero-title">先看清网络，<br />再决定怎么修。</h1>
+      <p class="hero-lead">
+        一次体检覆盖连通性、DNS、代理/VPN、延迟丢包、下载上传、Bufferbloat 与瓶颈推断。
+        全部数值来自真实测量，失败会明确说明原因，不用模拟数据占位。
+      </p>
+
+      <div class="hero-actions">
+        <button class="btn btn-primary btn-big" :disabled="running" @click="start">
+          {{ running ? '体检进行中…' : '开始一键体检' }}
+        </button>
+        <button v-if="running" class="btn btn-danger btn-big" :disabled="cancelling" @click="cancel">
+          {{ cancelling ? '正在取消…' : '取消体检' }}
+        </button>
+      </div>
+
+      <div class="upload-choice" role="group" aria-label="上传测速选择">
+        <span class="choice-label">体检前先决定：本次是否测上传？</span>
+        <div class="segmented" :class="{ disabled: running }">
+          <button type="button" :class="{ active: !uploadEnabled }" :disabled="running" @click="setUpload(false)">
+            不测上传（默认）
           </button>
-          <button v-if="running" class="btn btn-danger" :disabled="cancelling" @click="cancel">
-            {{ cancelling ? '正在取消…' : '取消体检' }}
+          <button type="button" :class="{ active: uploadEnabled }" :disabled="running" @click="setUpload(true)">
+            同时测上传
           </button>
-          <label class="toggle-row" :style="{ opacity: running ? 0.55 : 1 }">
-            <input v-model="uploadEnabled" type="checkbox" :disabled="running" />
-            同时测上传（默认关闭，会消耗上行流量）
-          </label>
+        </div>
+        <span class="choice-hint">
+          {{
+            uploadEnabled
+              ? '会消耗上行流量，适合排查上传慢、视频会议卡顿等问题。'
+              : '只测下载，省流量、耗时更短；需要时可随时切换。'
+          }}
+        </span>
+      </div>
+
+      <div class="hero-facts">
+        <div class="fact">
+          <span class="fact-label">检查阶段</span>
+          <b class="mono">8 个阶段</b>
+        </div>
+        <div class="fact">
+          <span class="fact-label">当前测速节点</span>
+          <b class="mono">{{ settings?.nodes.length ?? '—' }} 个 · 主备自动切换</b>
+        </div>
+        <div class="fact">
+          <span class="fact-label">本次上传测速</span>
+          <b class="mono">{{ uploadEnabled ? '已开启' : '关闭' }}</b>
+        </div>
+        <div class="fact">
+          <span class="fact-label">隐私</span>
+          <b>仅本地 · 默认脱敏</b>
         </div>
       </div>
-      <aside class="hero-side">
-        <div class="hero-stat"><span>检查阶段</span><b class="mono">8 个阶段</b></div>
-        <div class="hero-stat"><span>当前测速节点</span><b class="mono">{{ settings?.nodes.length ?? '—' }} 个（主备自动切换）</b></div>
-        <div class="hero-stat"><span>上传测速</span><b class="mono">{{ uploadEnabled ? '本次开启' : '本次关闭' }}</b></div>
-        <div class="hero-stat" style="border-bottom: none; padding-bottom: 0">
-          <span>隐私</span><b>仅本地 · 默认脱敏</b>
-        </div>
-      </aside>
     </section>
 
-    <div v-if="errorMsg" class="error-box" style="margin-bottom: 16px" role="alert">
-      {{ errorMsg }}
+    <div v-if="errorMsg" class="error-box" role="alert">
+      <b>体检没有顺利完成：</b>{{ errorMsg }}
+      <div class="box-hint">请检查本机网络或测速节点后，重新点击上方「开始一键体检」；错误原因不会伪造结果。</div>
     </div>
-    <div v-if="cancelled" class="cancelled-box" style="margin-bottom: 16px">
+    <div v-if="cancelled" class="cancelled-box">
       体检已取消，已保留取消前的部分结果。
-      <RouterLink v-if="doneReportId" :to="`/result/${doneReportId}`" style="text-decoration: underline; font-weight: 600">
-        查看部分结果
-      </RouterLink>
+      <RouterLink v-if="doneReportId" :to="`/result/${doneReportId}`" class="inline-link">查看部分结果 →</RouterLink>
     </div>
 
-    <div class="grid-2">
+    <div class="grid-2 home-grid">
       <section class="card">
         <div class="card-title">
           <h2>体检进度</h2>
@@ -283,11 +318,9 @@ onBeforeUnmount(() => {
         </div>
         <ol class="stage-list">
           <li v-for="(s, idx) in stages" :key="s.key" class="stage-item" :class="stageStates[s.key]">
-            <span class="stage-index">{{ idx + 1 }}</span>
-            <span>
-              <span class="stage-name">{{ s.label }}</span>
-              <span class="stage-desc" style="display: block">{{ s.desc }}</span>
-            </span>
+            <span class="stage-index mono">{{ String(idx + 1).padStart(2, '0') }}</span>
+            <span class="stage-name">{{ s.label }}</span>
+            <span class="stage-desc">{{ s.desc }}</span>
             <span class="stage-status">
               {{
                 stageStates[s.key] === 'pending'
@@ -311,42 +344,51 @@ onBeforeUnmount(() => {
           <span class="hint">{{ logs.length }} 条</span>
         </div>
         <div class="log-panel" aria-live="polite">
-          <div v-if="logs.length === 0" class="faint">点击「一键体检」后，这里会实时显示每个阶段的进度与原因。</div>
-          <div v-for="(l, i) in logs" :key="i" class="log-line" :class="{ error: l.status === 'failed' || l.status === 'cancelled' }">
-            <span class="tag">[{{ l.stage }}]</span> {{ l.message }}
+          <div v-if="logs.length === 0" class="empty-state small">
+            点击「开始一键体检」后，这里会实时显示每个阶段的进度与原因。
+          </div>
+          <div
+            v-for="(l, i) in logs"
+            :key="i"
+            class="log-line"
+            :class="{ error: l.status === 'failed' || l.status === 'cancelled' }"
+          >
+            <span class="log-time mono">{{ l.time }}</span>
+            <span class="tag">[{{ stageLabelMap[l.stage] || l.stage }}]</span>
+            <span class="log-msg">{{ l.message }}</span>
           </div>
         </div>
-        <div class="muted" style="font-size: 12.5px; margin-top: 12px">
-          无网络、节点超时、权限不足（如无法读取 Wi-Fi/Top 进程/traceroute）都会在对应阶段明确提示并降级，不会伪造数据。
-        </div>
+        <p class="muted small note-line">
+          无网络、节点超时、权限不足（如无法读取 Wi-Fi、Top 进程或 traceroute）都会在对应阶段明确提示并降级，不会伪造数据。
+        </p>
       </section>
     </div>
 
-    <section class="card" style="margin-top: 18px">
+    <section class="card">
       <div class="card-title">
         <h2>体检前须知</h2>
         <span class="hint">只读 · 不自动修复</span>
       </div>
-      <div class="metric-grid">
-        <div class="metric-card">
-          <div class="label">隐私</div>
-          <div class="value" style="font-size: 16px">默认脱敏</div>
-          <div class="sub">MAC 与公网 IP 默认隐藏，可在「设置」中开启显示。</div>
+      <div class="guide-grid">
+        <div class="guide-card">
+          <div class="guide-label">隐私</div>
+          <div class="guide-title">默认脱敏</div>
+          <p>MAC 与公网 IP 默认隐藏，可在「设置」中手动开启显示。</p>
         </div>
-        <div class="metric-card">
-          <div class="label">测速节点</div>
-          <div class="value" style="font-size: 16px">可自定义</div>
-          <div class="sub">默认 Cloudflare + OVH 备选；可在「设置」添加自建节点（net-doctor server）。</div>
+        <div class="guide-card">
+          <div class="guide-label">测速节点</div>
+          <div class="guide-title">可自定义</div>
+          <p>默认 Cloudflare + OVH 备选；可在「设置」添加自建节点（net-doctor server）。</p>
         </div>
-        <div class="metric-card">
-          <div class="label">数据存储</div>
-          <div class="value" style="font-size: 16px">仅本机</div>
-          <div class="sub">无遥测、无云端上传；历史记录保存在本地用户目录。</div>
+        <div class="guide-card">
+          <div class="guide-label">数据存储</div>
+          <div class="guide-title">仅本机</div>
+          <p>无遥测、无云端上传；历史记录保存在本地用户目录。</p>
         </div>
-        <div class="metric-card">
-          <div class="label">取消与超时</div>
-          <div class="value" style="font-size: 16px">随时可停</div>
-          <div class="sub">测速中可点击取消，已测得的部分结果会保留并标记为已取消。</div>
+        <div class="guide-card">
+          <div class="guide-label">取消与超时</div>
+          <div class="guide-title">随时可停</div>
+          <p>测速中可点击取消，已测得的部分结果会保留并标记为已取消。</p>
         </div>
       </div>
     </section>

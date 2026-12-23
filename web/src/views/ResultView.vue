@@ -143,18 +143,25 @@ watch(() => route.params.id, load)
 </script>
 
 <template>
-  <div class="fade-up">
-    <div v-if="loading" class="card empty-state">正在加载报告 …</div>
+  <div class="fade-up page">
+    <div v-if="loading" class="card empty-state">
+      <h2>正在加载报告 …</h2>
+      <p>正在从本机历史记录读取体检结果。</p>
+    </div>
 
     <div v-else-if="errorMsg" class="card empty-state">
       <h2>未能加载体检报告</h2>
       <p>{{ errorMsg }}</p>
-      <RouterLink to="/" class="btn btn-primary" style="margin-top: 12px">去首页体检</RouterLink>
+      <p class="muted small">可能是报告已被删除或链接有误；可以回首页重新体检，或在历史页查看现有记录。</p>
+      <div class="empty-actions">
+        <RouterLink to="/" class="btn btn-primary">去首页体检</RouterLink>
+        <RouterLink to="/history" class="btn btn-ghost">查看历史</RouterLink>
+      </div>
     </div>
 
     <template v-else-if="report">
       <div class="notice-banner" role="note">
-        <span class="mark">!</span>
+        <span class="mark" aria-hidden="true">!</span>
         <div>
           <b>只诊断、不修改设置。</b>
           报告中的建议与命令需要你自行确认后手动执行；NetDoctor 不会自动修改任何系统网络设置。
@@ -163,29 +170,36 @@ watch(() => route.params.id, load)
         </div>
       </div>
 
-      <div v-if="report.cancelled" class="cancelled-box" style="margin-bottom: 16px">
+      <div v-if="report.cancelled" class="cancelled-box">
         本次体检被取消，以下为取消前的部分结果。
       </div>
 
-      <div class="page-head">
+      <div class="page-head centered">
         <div>
+          <div class="eyebrow">NETDOCTOR REPORT</div>
           <h1>体检结果</h1>
-          <p>报告 ID {{ report.id }} · {{ formatTime(report.started_at) }} · 耗时 {{ (report.duration_ms / 1000).toFixed(1) }}s · NetDoctor {{ report.tool_version }}</p>
+          <p class="meta-line">
+            报告 ID <span class="mono">{{ report.id }}</span> · {{ formatTime(report.started_at) }} · 耗时
+            {{ (report.duration_ms / 1000).toFixed(1) }}s · NetDoctor {{ report.tool_version }}
+          </p>
         </div>
-        <div class="history-actions">
+        <div class="history-actions centered-actions">
           <a class="btn btn-ghost btn-sm" :href="reportDownloadURL(report.id, 'json')">导出 JSON</a>
           <a class="btn btn-ghost btn-sm" :href="reportDownloadURL(report.id, 'md')">导出 Markdown</a>
           <a class="btn btn-primary btn-sm" :href="reportDownloadURL(report.id, 'html')">导出 HTML 报告</a>
         </div>
       </div>
 
-      <section class="card">
+      <section class="card score-panel">
         <div class="score-hero">
-          <ScoreRing :score="report.summary.score" />
-          <div style="flex: 1; min-width: 240px">
+          <div class="score-ring-wrap">
+            <ScoreRing :score="report.summary.score" />
+            <div class="score-ring-caption">综合得分</div>
+          </div>
+          <div class="score-summary">
             <div class="score-grade">{{ report.summary.grade }}</div>
             <div class="score-headline">{{ report.summary.headline }}</div>
-            <div class="metric-grid" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr))">
+            <div class="metric-grid compact-grid">
               <div class="metric-card">
                 <div class="label">严重</div>
                 <div class="value" style="color: var(--crit)">{{ report.summary.finding_counts.critical }}</div>
@@ -200,31 +214,32 @@ watch(() => route.params.id, load)
               </div>
               <div class="metric-card">
                 <div class="label">环境</div>
-                <div class="value" style="font-size: 15px">{{ report.environment.os }}/{{ report.environment.arch }}</div>
+                <div class="value small-value">{{ report.environment.os }}/{{ report.environment.arch }}</div>
               </div>
             </div>
           </div>
-          <div style="min-width: 220px; flex: 1">
+          <div class="subscore-panel">
+            <div class="panel-subtitle">分项得分</div>
             <div v-for="s in subScores" :key="s.key" class="subscore-row">
               <span class="name">{{ s.name }}</span>
               <span class="bar"><i :style="{ width: `${s.score}%` }"></i></span>
-              <b>{{ s.score }}</b>
+              <b class="mono">{{ s.score }}</b>
             </div>
           </div>
         </div>
       </section>
 
-      <div class="grid-2" style="margin-top: 18px">
+      <div class="grid-2 section-gap">
         <section class="card">
           <div class="card-title">
             <h2>网速仪表</h2>
             <span class="hint">{{ report.speed?.node?.name || '未测速' }}</span>
           </div>
           <div class="gauge-grid">
-            <SpeedGauge :value="download?.multi.mbps ?? 0" label="下载 · 多连接" color="#0c6e6b" />
-            <SpeedGauge :value="upload?.mbps ?? 0" label="上传" color="#0b6f8a" />
+            <SpeedGauge :value="download?.multi.mbps ?? 0" label="下载 · 多连接" color="#1e5b4f" />
+            <SpeedGauge :value="upload?.mbps ?? 0" label="上传" color="#2b5f78" />
           </div>
-          <div class="metric-grid" style="margin-top: 8px">
+          <div class="metric-grid three-grid">
             <div class="metric-card">
               <div class="label">下载平均 / 峰值</div>
               <div class="value">{{ formatNum(download?.multi.mbps) }}<small>Mbps</small></div>
@@ -261,39 +276,40 @@ watch(() => route.params.id, load)
         </section>
       </div>
 
-      <section class="card" style="margin-top: 18px">
+      <section class="card section-gap">
         <div class="card-title">
           <h2>延迟 / 抖动 / 丢包</h2>
           <span class="hint">{{ latencyTargets.length }} 个目标</span>
         </div>
-        <div v-if="latencyTargets.length === 0" class="muted">本次未获得延迟探测结果。</div>
+        <div v-if="latencyTargets.length === 0" class="empty-state small">本次未获得延迟探测结果。</div>
         <div v-else class="latency-grid">
           <div v-for="t in latencyTargets" :key="t.name" class="latency-card">
             <div class="name">{{ t.name }}</div>
-            <div class="addr">{{ t.method || '—' }} · {{ t.address || '—' }}</div>
+            <div class="addr mono">{{ t.method || '—' }} · {{ t.address || '—' }}</div>
             <div v-if="t.received > 0" class="stats">
               <span>平均</span><b>{{ formatNum(t.avg_ms) }} ms</b>
               <span>最小 / P95</span><b>{{ formatNum(t.min_ms) }} / {{ formatNum(t.p95_ms) }} ms</b>
               <span>抖动</span><b>{{ formatNum(t.jitter_ms) }} ms</b>
-              <span>丢包</span><b :style="{ color: t.loss_pct > 0 ? 'var(--crit)' : 'var(--ok)' }">{{ t.loss_pct.toFixed(1) }}%</b>
+              <span>丢包</span>
+              <b :style="{ color: t.loss_pct > 0 ? 'var(--crit)' : 'var(--ok)' }">{{ t.loss_pct.toFixed(1) }}%</b>
             </div>
-            <div v-else class="muted" style="font-size: 12.5px">
+            <div v-else class="muted small">
               不可达 / 未响应：{{ t.error || '无数据' }}
             </div>
-            <div v-if="t.note" class="faint" style="font-size: 11.5px; margin-top: 6px">{{ t.note }}</div>
+            <div v-if="t.note" class="faint tiny">{{ t.note }}</div>
           </div>
         </div>
-        <div v-if="report.speed?.latency?.note" class="faint" style="font-size: 12px; margin-top: 10px">
+        <div v-if="report.speed?.latency?.note" class="faint tiny note-line">
           {{ report.speed.latency.note }}
         </div>
       </section>
 
-      <section class="card" style="margin-top: 18px">
+      <section class="card section-gap">
         <div class="card-title">
           <h2>诊断结论</h2>
           <span class="hint">按严重程度排序 · 共 {{ sortedFindings.length }} 条</span>
         </div>
-        <div v-if="sortedFindings.length === 0" class="muted">
+        <div v-if="sortedFindings.length === 0" class="empty-state small">
           未发现明显瓶颈或异常。你可以展开下方「诊断明细」查看各项原始证据。
         </div>
         <div v-for="(f, idx) in sortedFindings" :key="`${f.rule_id}-${idx}`" class="finding-card" :class="f.severity">
@@ -312,12 +328,12 @@ watch(() => route.params.id, load)
             <ul class="evidence-list">
               <li v-for="(ev, i) in f.evidence" :key="i"><b>{{ ev.label }}</b>：{{ ev.value }}</li>
             </ul>
-            <div style="font-size: 13px; font-weight: 600; color: var(--ink-soft); margin-top: 8px">建议步骤</div>
+            <div class="detail-subtitle">建议步骤</div>
             <ol class="steps">
               <li v-for="(step, i) in f.suggestion.steps" :key="i">{{ step }}</li>
             </ol>
             <div v-if="f.suggestion.commands?.length" class="cmd-block">
-              <div class="faint" style="font-size: 12px">可复制命令（请自行确认后执行）</div>
+              <div class="faint tiny">可复制命令（请自行确认后执行）</div>
               <div v-for="(cmd, i) in f.suggestion.commands" :key="i" class="cmd-row">
                 <code>{{ cmd }}</code>
                 <button class="copy-btn" @click="copyCommand(cmd, `${idx}-${i}`)">
@@ -329,12 +345,12 @@ watch(() => route.params.id, load)
         </div>
       </section>
 
-      <section v-if="bufferbloat && bufferbloat.grade !== 'unknown'" class="card" style="margin-top: 18px">
+      <section v-if="bufferbloat && bufferbloat.grade !== 'unknown'" class="card section-gap">
         <div class="card-title">
           <h2>Bufferbloat</h2>
           <span class="hint">空闲 vs 下载满载</span>
         </div>
-        <div class="metric-grid">
+        <div class="metric-grid three-grid">
           <div class="metric-card">
             <div class="label">空闲延迟</div>
             <div class="value">{{ formatNum(bufferbloat.idle_avg_ms) }}<small>ms</small></div>
@@ -355,21 +371,24 @@ watch(() => route.params.id, load)
         </div>
       </section>
 
-      <section class="card" style="margin-top: 18px">
+      <section class="card section-gap">
         <details>
-          <summary style="cursor: pointer; font-weight: 700; font-size: 16px">诊断明细（{{ checks.length }} 项检查）</summary>
-          <div class="table-wrap" style="margin-top: 12px">
-            <table class="data-table">
+          <summary class="details-title">诊断明细（{{ checks.length }} 项检查）</summary>
+          <div class="table-wrap">
+            <table class="data-table responsive-table">
               <thead>
                 <tr><th>检查项</th><th>状态</th><th>证据</th></tr>
               </thead>
               <tbody>
                 <tr v-for="c in checks" :key="c.id">
-                  <td style="white-space: nowrap"><b>{{ c.title }}</b><div class="faint" style="font-size: 11px">{{ c.id }}</div></td>
-                  <td><span class="chip" :class="statusClass(c.status)">{{ statusLabel(c.status) }}</span></td>
-                  <td>
-                    <div v-for="(ev, i) in c.evidence" :key="i" style="margin-bottom: 3px">· {{ ev }}</div>
-                    <div v-if="c.error" style="color: var(--crit)">错误：{{ c.error }}</div>
+                  <td data-label="检查项">
+                    <b>{{ c.title }}</b>
+                    <div class="faint tiny mono">{{ c.id }}</div>
+                  </td>
+                  <td data-label="状态"><span class="chip" :class="statusClass(c.status)">{{ statusLabel(c.status) }}</span></td>
+                  <td data-label="证据">
+                    <div v-for="(ev, i) in c.evidence" :key="i" class="evidence-line">{{ ev }}</div>
+                    <div v-if="c.error" class="error-text">错误：{{ c.error }}</div>
                   </td>
                 </tr>
               </tbody>
@@ -378,7 +397,7 @@ watch(() => route.params.id, load)
         </details>
       </section>
 
-      <div v-if="(report.warnings?.length ?? 0) > 0 || (report.failures?.length ?? 0) > 0" class="grid-2" style="margin-top: 18px">
+      <div v-if="(report.warnings?.length ?? 0) > 0 || (report.failures?.length ?? 0) > 0" class="grid-2 section-gap">
         <section v-if="(report.warnings?.length ?? 0) > 0" class="card">
           <div class="card-title"><h2>警告</h2></div>
           <ul class="evidence-list">
@@ -388,7 +407,7 @@ watch(() => route.params.id, load)
         <section v-if="(report.failures?.length ?? 0) > 0" class="card">
           <div class="card-title"><h2>失败</h2></div>
           <ul class="evidence-list">
-            <li v-for="(f, i) in report.failures" :key="i" style="color: var(--crit)">{{ f }}</li>
+            <li v-for="(f, i) in report.failures" :key="i" class="error-text">{{ f }}</li>
           </ul>
         </section>
       </div>
